@@ -2,33 +2,47 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<title>Painel Admin - Reconhecimento Facial</title>
+<title>Painel Admin Koder</title>
 <style>
-body { font-family: Arial, sans-serif; display:flex; flex-direction:column; justify-content:center; align-items:center; height:100vh; background: linear-gradient(135deg, #f6d365, #fda085);}
-#camera { border:3px solid #007bff; border-radius:15px; }
-#status { margin-top:15px; font-size:18px; font-weight:bold; }
-#conteudo { display:none; margin-top:20px; text-align:center; }
-button { margin:5px; padding:10px 15px; border:none; border-radius:10px; background:#007bff; color:#fff; cursor:pointer; }
+body {
+    font-family: Arial, sans-serif;
+    background: linear-gradient(135deg,#f6d365,#fda085);
+    margin:0; padding:0;
+    display:flex; flex-direction:column; align-items:center; justify-content:flex-start;
+    min-height:100vh;
+}
+h2,h3 { text-align:center; margin-top:20px; }
+#status { margin-top:15px; font-size:18px; font-weight:bold; text-align:center; }
+button { margin:5px; padding:10px 20px; border:none; border-radius:10px; background:#007bff; color:#fff; cursor:pointer; font-size:16px; }
+input { margin:5px; padding:10px; border-radius:10px; border:1px solid #007bff; width:80%; font-size:16px; }
+#conteudo { display:none; width:90%; max-width:600px; margin-top:20px; text-align:center; }
+ul { text-align:left; padding-left:0; list-style-type:none; }
+li { padding:5px 0; border-bottom:1px solid #ccc; }
+#adminForm { display:flex; flex-direction:column; align-items:center; margin-top:20px; }
 </style>
 </head>
 <body>
 
-<h2>Painel Administrativo</h2>
-<video id="camera" width="400" height="300" autoplay muted></video>
-<div id="status">Aguardando reconhecimento facial...</div>
+<h2>Painel Administrativo (Koder)</h2>
+<div id="status">Verificando permissões...</div>
+
+<button id="btnSimularLogin">Logar como Admin (Fallback)</button>
 
 <div id="conteudo">
     <h3>Bem-vindo, Administrador</h3>
-    <button onclick="listarClientes()">Listar Clientes</button>
+    <button id="btnAtualizar">Atualizar Lista de Clientes</button>
     <div id="lista"></div>
+
+    <h3>Cadastrar Novo Administrador</h3>
+    <div id="adminForm">
+        <input type="text" id="nomeAdmin" placeholder="Nome do novo admin">
+        <button id="btnCadastrarAdmin">Cadastrar Admin</button>
+    </div>
 </div>
 
-<!-- Firebase SDKs -->
+<!-- Firebase -->
 <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-firestore-compat.js"></script>
-
-<!-- face-api.js -->
-<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.min.js"></script>
 
 <script>
 // Firebase config
@@ -42,74 +56,59 @@ const firebaseConfig = {
   appId: "1:605073978449:web:8894d1400b36ad68cdb470",
   measurementId: "G-TLBS4L73N6"
 };
-
-// Inicializar Firebase
 firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
 
-const video = document.getElementById("camera");
 const status = document.getElementById("status");
+const btnSimularLogin = document.getElementById("btnSimularLogin");
 const conteudo = document.getElementById("conteudo");
-let labeledDescriptors = [];
+const btnAtualizar = document.getElementById("btnAtualizar");
+const listaDiv = document.getElementById("lista");
+const nomeAdminInput = document.getElementById("nomeAdmin");
+const btnCadastrarAdmin = document.getElementById("btnCadastrarAdmin");
 
-// Carregar modelos face-api
-async function carregarModelos(){
-    await faceapi.nets.tinyFaceDetector.loadFromUri('https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/');
-    await faceapi.nets.faceRecognitionNet.loadFromUri('https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/');
-    await faceapi.nets.faceLandmark68Net.loadFromUri('https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/');
-}
-
-// Carregar descritores faciais do Firebase
-async function carregarAdminDescriptors(){
-    const snapshot = await db.collection("admin_faces").get();
-    snapshot.forEach(doc => {
-        const data = doc.data();
-        const floatArray = new Float32Array(data.descriptor);
-        labeledDescriptors.push(new faceapi.LabeledFaceDescriptors(data.nome, [floatArray]));
-    });
-}
-
-// Iniciar câmera
-function startCamera(){
-    navigator.mediaDevices.getUserMedia({video:true})
-    .then(stream => { video.srcObject = stream; recognizeFace(); })
-    .catch(err => status.innerText="Erro ao acessar câmera: "+err);
-}
-
-// Reconhecimento facial
-function recognizeFace(){
-    const faceMatcher = new faceapi.FaceMatcher(labeledDescriptors, 0.5);
-    const interval = setInterval(async ()=>{
-        const detections = await faceapi.detectAllFaces(video,new faceapi.TinyFaceDetectorOptions()).withFaceLandmarks().withFaceDescriptors();
-        if(detections.length>0){
-            const bestMatch = faceMatcher.findBestMatch(detections[0].descriptor);
-            if(bestMatch.label!=="unknown"){
-                clearInterval(interval);
-                status.innerText = `Bem-vindo, ${bestMatch.label}`;
-                conteudo.style.display = "block";
-            }
-        }
-    },500);
+// Simular login admin
+btnSimularLogin.onclick = ()=>{
+    status.innerText="Bem-vindo, Admin (Simulado)";
+    btnSimularLogin.style.display="none";
+    conteudo.style.display="block";
 }
 
 // Listar clientes
 async function listarClientes(){
     const snapshot = await db.collection("clientes").get();
-    let lista = "<ul>";
-    snapshot.forEach(doc => {
+    let html="<ul>";
+    snapshot.forEach(doc=>{
         const data = doc.data();
-        lista += `<li>${doc.id} - ${data.nome} - ${data.telefone}</li>`;
+        html+=`<li>${doc.id} - ${data.nome} - ${data.telefone}</li>`;
     });
-    lista += "</ul>";
-    document.getElementById("lista").innerHTML = lista;
+    html+="</ul>";
+    listaDiv.innerHTML=html;
+}
+btnAtualizar.onclick = listarClientes;
+
+// Cadastrar novo admin (simulado sem captura facial)
+btnCadastrarAdmin.onclick = async ()=>{
+    const nome = nomeAdminInput.value.trim();
+    if(!nome){ alert("Digite o nome do admin"); return; }
+
+    try{
+        await db.collection("admin_faces").add({
+            nome: nome,
+            descriptor: [], // placeholder para futuro reconhecimento facial
+            criadoEm: new Date()
+        });
+        alert("Administrador cadastrado com sucesso!");
+        nomeAdminInput.value="";
+    }catch(e){
+        console.error(e);
+        alert("Erro ao cadastrar admin");
+    }
 }
 
-// Inicialização
-(async function(){
-    await carregarModelos();
-    await carregarAdminDescriptors();
-    startCamera();
-})();
+// Mensagem inicial
+status.innerText="Clique em 'Logar como Admin' para acessar o painel"
 </script>
+
 </body>
 </html>
